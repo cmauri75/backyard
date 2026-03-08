@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Feature-Policy" content="microphone *" />
+  <meta http-equiv="Permissions-Policy" content="microphone=*" />
+  <title>Backyard voice lapper</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Google Sans', Arial, sans-serif;
+      background: #f8f9fa;
+      color: #202124;
+      padding: 14px;
+      font-size: 14px;
+    }
+
+    /* ---- Titolo ---- */
+    h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1a73e8;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ---- Card generica ---- */
+    .card {
+      background: #fff;
+      border: 1px solid #dadce0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: #5f6368;
+      margin-bottom: 8px;
+    }
+
+    /* ---- Cronometro ---- */
+    #orologio {
+      font-size: 42px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #202124;
+      text-align: center;
+      letter-spacing: 2px;
+      margin: 4px 0 10px;
+    }
+    #orologio.running { color: #1a73e8; }
+    #orologio.paused  { color: #ea4335; }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    .btn {
+      flex: 1;
+      padding: 9px 6px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn-green  { background: #34a853; color: #fff; }
+    .btn-red    { background: #ea4335; color: #fff; }
+    .btn-gray   { background: #e8eaed; color: #3c4043; }
+    .btn-blue   { background: #1a73e8; color: #fff; }
+
+    /* ---- Tappa selector ---- */
+    .tappa-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #selTappa {
+      flex: 1;
+      padding: 8px 10px;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: #202124;
+    }
+    #btnNuovaTappa {
+      padding: 8px 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #e8f0fe;
+      color: #1a73e8;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* ---- Microfono ---- */
+    #btnMic {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .25s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #1a73e8;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    #btnMic:hover  { background: #1558b0; }
+    #btnMic.listen { background: #ea4335; animation: pulse 1.4s infinite; }
+    #btnMic:disabled { opacity: .4; cursor: default; animation: none; background: #9aa0a6; }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(234,67,53,.4); }
+      50%      { box-shadow: 0 0 0 10px rgba(234,67,53,0); }
+    }
+
+    /* ---- Trascrizione live ---- */
+    #trascrizione {
+      background: #f1f3f4;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-style: italic;
+      color: #5f6368;
+      min-height: 38px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    #trascrizione.speaking { color: #1a73e8; font-style: normal; font-weight: 600; }
+
+    /* ---- Feedback ultimo arrivo ---- */
+    #ultimoArrivo {
+      background: #e6f4ea;
+      border: 1px solid #ceead6;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #188038;
+      text-align: center;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      transition: all .3s;
+    }
+    #ultimoArrivo.errore {
+      background: #fce8e6;
+      border-color: #f28b82;
+      color: #c5221f;
+    }
+    #ultimoArrivo.warn {
+      background: #fef7e0;
+      border-color: #fdd663;
+      color: #b06000;
+    }
+
+    /* ---- Log arrivi ---- */
+    #logContainer {
+      background: #fff;
+      border: 1px solid #dadce0;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    #logHeader {
+      background: #f1f3f4;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: #5f6368;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #btnClearLog {
+      background: none; border: none; cursor: pointer;
+      font-size: 11px; color: #1a73e8;
+    }
+    #log {
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .log-row {
+      display: grid;
+      grid-template-columns: 40px 1fr 80px 70px;
+      gap: 4px;
+      padding: 6px 12px;
+      border-bottom: 1px solid #f1f3f4;
+      font-size: 12px;
+      align-items: center;
+    }
+    .log-row:last-child { border-bottom: none; }
+    .log-num  { font-weight: 700; color: #1a73e8; }
+    .log-nome { color: #3c4043; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-time { font-variant-numeric: tabular-nums; font-weight: 600; color: #188038; text-align: right; }
+    .log-ora  { font-size: 10px; color: #9aa0a6; text-align: right; }
+    .log-vuoto { padding: 16px; text-align: center; color: #9aa0a6; font-size: 12px; }
+
+    /* ---- Indicatore stato ---- */
+    #statoBar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #5f6368;
+      margin-bottom: 10px;
+    }
+    #pallino { width: 9px; height: 9px; border-radius: 50%; background: #bdc1c6; flex-shrink: 0; }
+    #pallino.attivo { background: #34a853; }
+    #pallino.errore { background: #ea4335; }
+
+    /* ---- Avviso browser ---- */
+    #avvisoBrowser {
+      display: none;
+      background: #fce8e6;
+      border: 1px solid #f28b82;
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #c5221f;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+
+    /* ---- Modale nuova tappa ---- */
+    #overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.35);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    #overlay.show { display: flex; }
+    #modale {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      width: 280px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.2);
+    }
+    #modale h3 { font-size: 15px; margin-bottom: 12px; color: #202124; }
+    #nomeTappaInput {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .modale-btns { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+
+  <h2>🏁 Cronometro Backyard</h2>
+
+  <div id="avvisoBrowser">
+    ⚠️ Il tuo browser non supporta il riconoscimento vocale. Usa Google Chrome.
+  </div>
+
+  <!-- ===== CRONOMETRO ===== -->
+  <div class="card">
+    <div class="card-title">⏱ Cronometro</div>
+    <div id="orologio">00:00</div>
+    <div class="btn-row">
+      <button class="btn btn-green" id="btnAvvia" onclick="avviaCronometro()">▶ Avvia</button>
+      <button class="btn btn-red"   id="btnFerma" onclick="fermaCronometro()" disabled>⏸ Pausa</button>
+      <button class="btn btn-gray"  id="btnReset" onclick="resetCronometro()">↺ Reset</button>
+    </div>
+  </div>
+
+  <!-- ===== TAPPA ===== -->
+  <div class="card">
+    <div class="card-title">📍 Tappa corrente</div>
+    <div class="tappa-row">
+      <select id="selTappa" onchange="onCambiaTappa()">
+        <option value="">— Caricamento… —</option>
+      </select>
+      <button id="btnNuovaTappa" onclick="mostraNuovaTappa()">+ Nuova</button>
+    </div>
+  </div>
+
+  <!-- ===== MICROFONO ===== -->
+  <div id="statoBar">
+    <div id="pallino"></div>
+    <span id="statoTesto">In attesa…</span>
+  </div>
+
+  <button id="btnMic" onclick="toggleMicrofono()" disabled>
+    <span id="iconaMic">🎤</span>
+    <span id="testoMic">Avvia ascolto pettorale</span>
+  </button>
+
+  <div id="trascrizione">Dì il numero di pettorale…</div>
+
+  <!-- ===== FEEDBACK ULTIMO ARRIVO ===== -->
+  <div id="ultimoArrivo">In attesa del primo arrivo…</div>
+
+  <!-- ===== LOG ===== -->
+  <div id="logContainer">
+    <div id="logHeader">
+      🏅 Arrivi registrati
+      <button id="btnClearLog" onclick="clearLog()">Cancella log</button>
+    </div>
+    <div id="log">
+      <div class="log-vuoto" id="logVuoto">Nessun arrivo ancora registrato.</div>
+    </div>
+  </div>
+
+  <!-- ===== MODALE NUOVA TAPPA ===== -->
+  <div id="overlay">
+    <div id="modale">
+      <h3>➕ Nuova tappa</h3>
+      <input id="nomeTappaInput" type="text" placeholder="Es. Arrivo, Intermedio 1…" />
+      <div class="modale-btns">
+        <button class="btn btn-blue" style="flex:1" onclick="confermaNuovaTappa()">Crea</button>
+        <button class="btn btn-gray" style="flex:1" onclick="chiudiModale()">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    //  Stato globale
+    // ============================================================
+    let recognition   = null;
+    let isAscoltando  = false;
+
+    let startTime     = null;   // Date.now() al momento dell'avvio
+    let elapsed       = 0;      // ms già accumulati prima della pausa
+    let timerInterval = null;
+    let isRunning     = false;
+
+    let tappaCorrente = null;   // { indice: number, nome: string }
+
+    // ============================================================
+    //  Inizializzazione — carica le info dal foglio
+    // ============================================================
+    window.addEventListener('load', () => {
+      google.script.run
+        .withSuccessHandler(onInfoGaraRicevuta)
+        .withFailureHandler(err => mostraFeedback('❌ Errore caricamento: ' + err.message, 'errore'))
+        .getInfoGara();
+    });
+
+    function onInfoGaraRicevuta(info) {
+      if (!info.ok) {
+        mostraFeedback('⚠️ ' + info.msg, 'warn');
+        return;
+      }
+
+      const sel = document.getElementById('selTappa');
+      sel.innerHTML = '';
+
+      if (info.tappe.length === 0) {
+        sel.innerHTML = '<option value="">— Nessuna tappa —</option>';
+      } else {
+        info.tappe.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.indice;
+          opt.textContent = t.nome;
+          sel.appendChild(opt);
+        });
+        // Seleziona l'ultima tappa di default
+        sel.selectedIndex = sel.options.length - 1;
+        tappaCorrente = info.tappe[info.tappe.length - 1];
+        abilitaMicrofono(true);
+      }
+
+      mostraFeedback(`📋 Foglio: ${info.sheetName} — ${info.totaleConcorrenti} concorrenti`, 'ok');
+    }
+
+    function onCambiaTappa() {
+      const sel = document.getElementById('selTappa');
+      const opt = sel.options[sel.selectedIndex];
+      if (!opt || !opt.value) return;
+      tappaCorrente = { indice: parseInt(opt.value), nome: opt.textContent };
+      mostraFeedback(`📍 Tappa: ${tappaCorrente.nome}`, 'ok');
+    }
+
+    // ============================================================
+    //  Cronometro
+    // ============================================================
+    function avviaCronometro() {
+      if (isRunning) return;
+      startTime = Date.now() - elapsed;
+      timerInterval = setInterval(aggiornaCronometro, 100);
+      isRunning = true;
+      document.getElementById('orologio').className = 'running';
+      document.getElementById('btnAvvia').disabled = true;
+      document.getElementById('btnFerma').disabled = false;
+    }
+
+    function fermaCronometro() {
+      if (!isRunning) return;
+      clearInterval(timerInterval);
+      elapsed = Date.now() - startTime;
+      isRunning = false;
+      document.getElementById('orologio').className = 'paused';
+      document.getElementById('btnAvvia').disabled = false;
+      document.getElementById('btnFerma').disabled = true;
+    }
+
+    function resetCronometro() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      elapsed   = 0;
+      startTime = null;
+      document.getElementById('orologio').textContent = '00:00';
+      document.getElementById('orologio').className = '';
+      document.getElementById('btnAvvia').disabled = false;
+      document.getElementById('btnFerma').disabled = true;
+    }
+
+    function aggiornaCronometro() {
+      const ms  = Date.now() - startTime;
+      document.getElementById('orologio').textContent = formatTempo(ms);
+    }
+
+    /** Restituisce il tempo corrente del cronometro in ms */
+    function getElapsedMs() {
+      if (isRunning) return Date.now() - startTime;
+      return elapsed;
+    }
+
+    /** Formatta ms → "mm:ss" o "mm:ss.t" */
+    function formatTempo(ms, conDecimi) {
+      const totalSec = Math.floor(ms / 1000);
+      const min = Math.floor(totalSec / 60);
+      const sec = totalSec % 60;
+      const base = `${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+      if (conDecimi) {
+        const decimi = Math.floor((ms % 1000) / 100);
+        return base + '.' + decimi;
+      }
+      return base;
+    }
+
+    // ============================================================
+    //  Speech Recognition
+    // ============================================================
+    let micStream = null; // MediaStream tenuto attivo per mantenere il permesso
+
+    function initSpeechRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.getElementById('avvisoBrowser').style.display = 'block';
+        document.getElementById('btnMic').disabled = true;
+        return false;
+      }
+
+      recognition = new SR();
+      recognition.lang = 'it-IT';
+      recognition.continuous = false;   // false evita not-allowed al riavvio
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => setStato('attivo', '🟢 In ascolto — dì il pettorale');
+
+      recognition.onend = () => {
+        if (isAscoltando) {
+          // Riavvio automatico senza richiedere di nuovo il permesso
+          try { recognition.start(); } catch(e) { /* ignora race condition */ }
+        } else {
+          setStato('', 'In attesa…');
+        }
+      };
+
+      recognition.onerror = (e) => {
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        if (e.error === 'not-allowed') {
+          isAscoltando = false;
+          document.getElementById('btnMic').classList.remove('listen');
+          document.getElementById('iconaMic').textContent = '🎤';
+          document.getElementById('testoMic').textContent = 'Avvia ascolto pettorale';
+          setStato('errore', '🔴 Microfono bloccato');
+          mostraFeedback('❌ Permesso microfono negato. Ricarica il dialog e riprova.', 'errore');
+          return;
+        }
+        setStato('errore', `❌ ${e.error}`);
+      };
+
+      recognition.onresult = (event) => {
+        let interim = '', finale = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript.trim();
+          if (event.results[i].isFinal) finale += t + ' ';
+          else interim += t;
+        }
+
+        const live = finale.trim() || interim;
+        const trEl = document.getElementById('trascrizione');
+        trEl.textContent = live || 'Dì il numero di pettorale…';
+        trEl.className = live ? 'speaking' : '';
+
+        if (finale.trim()) elaboraVoce(finale.trim());
+      };
+
+      return true;
+    }
+
+    function abilitaMicrofono(on) {
+      document.getElementById('btnMic').disabled = !on;
+    }
+
+    /**
+     * Richiede prima il permesso microfono via getUserMedia, poi avvia
+     * il riconoscimento vocale. Questo pattern funziona anche negli iframe
+     * di Google Apps Script (dialog modale).
+     */
+    function toggleMicrofono() {
+      if (isAscoltando) {
+        // --- FERMA ---
+        isAscoltando = false;
+        if (recognition) recognition.abort();
+        // Rilascia lo stream microfono
+        if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+        document.getElementById('btnMic').classList.remove('listen');
+        document.getElementById('iconaMic').textContent = '🎤';
+        document.getElementById('testoMic').textContent = 'Avvia ascolto pettorale';
+        document.getElementById('trascrizione').textContent = 'Dì il numero di pettorale…';
+        document.getElementById('trascrizione').className = '';
+        setStato('', 'In attesa…');
+        return;
+      }
+
+      // --- AVVIA ---
+      if (!tappaCorrente) {
+        mostraFeedback('⚠️ Seleziona prima una tappa!', 'warn');
+        return;
+      }
+
+      setStato('', '⏳ Richiesta permesso microfono…');
+      document.getElementById('btnMic').disabled = true;
+
+      // Passo 1: richiedi il permesso microfono esplicitamente
+      navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(stream => {
+          micStream = stream; // mantieni lo stream attivo
+          // Passo 2: inizializza e avvia il riconoscimento vocale
+          if (!recognition && !initSpeechRecognition()) {
+            document.getElementById('btnMic').disabled = false;
+            return;
+          }
+          isAscoltando = true;
+          try {
+            recognition.start();
+          } catch(e) {
+            // già in esecuzione — ignora
+          }
+          document.getElementById('btnMic').disabled = false;
+          document.getElementById('btnMic').classList.add('listen');
+          document.getElementById('iconaMic').textContent = '⏹';
+          document.getElementById('testoMic').textContent = 'Ferma ascolto';
+        })
+        .catch(err => {
+          document.getElementById('btnMic').disabled = false;
+          setStato('errore', '🔴 Microfono non disponibile');
+          mostraFeedback(`❌ Permesso microfono negato: ${err.message}`, 'errore');
+        });
+    }
+
+    // ============================================================
+    //  Elaborazione vocale — riconosce pettorale e comandi
+    // ============================================================
+    function elaboraVoce(testo) {
+      const t = testo.toLowerCase().trim();
+
+      // ---- Numero di pettorale puro (anche con parole decorative) ----
+      // Accetta: "42", "pettorale 42", "numero 42", "il 42"
+      const m = t.match(/(?:pettorale\s+|numero\s+|il\s+)?(\d+)/i);
+      if (m) {
+        const pettorale = m[1];
+        registraArrivoVoce(pettorale);
+        return;
+      }
+
+      // ---- Nessun numero trovato — ignora silenziosamente (rumori di fondo) ----
+    }
+
+    // ============================================================
+    //  Registra arrivo
+    // ============================================================
+    function registraArrivoVoce(pettorale) {
+      if (!tappaCorrente) {
+        mostraFeedback('⚠️ Nessuna tappa selezionata!', 'warn');
+        return;
+      }
+      if (!isRunning && elapsed === 0) {
+        mostraFeedback('⚠️ Avvia prima il cronometro!', 'warn');
+        parla('Avvia prima il cronometro');
+        return;
+      }
+
+      const ms    = getElapsedMs();
+      const tempo = formatTempo(ms);
+
+      google.script.run
+        .withSuccessHandler(res => onArrivoRegistrato(res, pettorale, tempo, ms))
+        .withFailureHandler(err => mostraFeedback('❌ ' + err.message, 'errore'))
+        .registraArrivo(pettorale, tappaCorrente.indice, tempo, new Date().toISOString());
+    }
+
+    function onArrivoRegistrato(res, pettorale, tempo, ms) {
+      if (res.ok) {
+        const label = `#${pettorale}${res.nome ? ' ' + res.nome : ''}`;
+        mostraFeedback(`✅ ${label} → ${tempo}`, 'ok');
+        parla(`Pettorale ${pettorale}, ${tempo}`);
+        aggiungiLog(pettorale, res.nome || '', tempo);
+        // Flash visivo sul log
+        flashLog();
+      } else {
+        mostraFeedback(res.msg, res.msg.startsWith('⚠️') ? 'warn' : 'errore');
+        parla(res.msg.replace(/[✅❌⚠️🗑️✏️]/gu, ''));
+      }
+    }
+
+
+    // ============================================================
+    //  Nuova tappa
+    // ============================================================
+    function mostraNuovaTappa() {
+      document.getElementById('nomeTappaInput').value = '';
+      document.getElementById('overlay').classList.add('show');
+      document.getElementById('nomeTappaInput').focus();
+    }
+    function chiudiModale() {
+      document.getElementById('overlay').classList.remove('show');
+    }
+    function confermaNuovaTappa() {
+      const nome = document.getElementById('nomeTappaInput').value.trim();
+      if (!nome) return;
+      chiudiModale();
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res.ok) {
+            const sel = document.getElementById('selTappa');
+            const opt = document.createElement('option');
+            opt.value = res.colonnaIndice;
+            opt.textContent = res.nome;
+            sel.appendChild(opt);
+            sel.value = res.colonnaIndice;
+            tappaCorrente = { indice: res.colonnaIndice, nome: res.nome };
+            abilitaMicrofono(true);
+            mostraFeedback(`✅ Tappa "${res.nome}" creata`, 'ok');
+          } else {
+            mostraFeedback('❌ ' + res.msg, 'errore');
+          }
+        })
+        .withFailureHandler(err => mostraFeedback('❌ ' + err.message, 'errore'))
+        .aggiuntaTappa(nome);
+    }
+    // Invio da tastiera nel campo tappa
+    document.getElementById('nomeTappaInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') confermaNuovaTappa();
+      if (e.key === 'Escape') chiudiModale();
+    });
+
+    // ============================================================
+    //  UI helpers
+    // ============================================================
+    function setStato(tipo, msg) {
+      const p = document.getElementById('pallino');
+      p.className = tipo === 'attivo' ? 'attivo' : tipo === 'errore' ? 'errore' : '';
+      document.getElementById('statoTesto').textContent = msg;
+    }
+
+    function mostraFeedback(testo, tipo) {
+      const el = document.getElementById('ultimoArrivo');
+      el.textContent = testo;
+      el.className = tipo === 'errore' ? 'errore' : tipo === 'warn' ? 'warn' : '';
+    }
+
+    function aggiungiLog(pettorale, nome, tempo) {
+      const log = document.getElementById('log');
+      const vuoto = document.getElementById('logVuoto');
+      if (vuoto) vuoto.remove();
+
+      const ora = new Date().toLocaleTimeString('it-IT', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+      const row = document.createElement('div');
+      row.className = 'log-row';
+      row.innerHTML = `
+        <span class="log-num">#${pettorale}</span>
+        <span class="log-nome">${nome || '—'}</span>
+        <span class="log-time">${tempo}</span>
+        <span class="log-ora">${ora}</span>
+      `;
+      // Inserisce in cima
+      log.insertBefore(row, log.firstChild);
+    }
+
+    function flashLog() {
+      const log = document.getElementById('log');
+      const first = log.querySelector('.log-row');
+      if (!first) return;
+      first.style.background = '#e6f4ea';
+      setTimeout(() => { first.style.background = ''; }, 800);
+    }
+
+    function clearLog() {
+      document.getElementById('log').innerHTML =
+        '<div class="log-vuoto" id="logVuoto">Nessun arrivo ancora registrato.</div>';
+    }
+
+    // ============================================================
+    //  Text-to-Speech
+    // ============================================================
+    function parla(testo) {
+      if (!window.speechSynthesis) return;
+      const u = new SpeechSynthesisUtterance(testo);
+      u.lang  = 'it-IT';
+      u.rate  = 1.2;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+  </script>
+</body>
+</html>
+
+

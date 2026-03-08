@@ -1,0 +1,17 @@
+{
+  "name": "voicesheet",
+  "version": "1.0.0",
+  "description": "VoiceSheet — Google Apps Script deploy via clasp",
+  "scripts": {
+    "login": "clasp login",
+    "push": "clasp push",
+    "pull": "clasp pull",
+    "open": "clasp open",
+    "status": "clasp status",
+    "deploy": "clasp push && echo '✅ Deploy completato!'"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}
+
