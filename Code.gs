@@ -9,20 +9,63 @@
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🎙️ Voce')
-    .addItem('Apri cronometro gara', 'showGaraSidebar')
+    .addItem('Apri cronometro gara', 'showLauncherDialog')
     .addToUi();
 }
 
 /**
- * Apre il cronometro gara come dialog modale.
- * Il dialog (a differenza della sidebar) riceve il permesso microfono dal browser.
+ * Entry point della Web App (deploy → Distribuisci come app web).
+ * Serve la pagina Gara.html direttamente nel browser, senza iframe sandbox,
+ * così il microfono funziona correttamente.
  */
-function showGaraSidebar() {
-  const html = HtmlService.createHtmlOutputFromFile('Gara')
-    .setTitle('🏁 Cronometro Gara')
-    .setWidth(400)
-    .setHeight(700);
-  SpreadsheetApp.getUi().showModalDialog(html, '🏁 Cronometro Backyard');
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Gara')
+    .setTitle('🏁 Cronometro Backyard')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Apre un piccolo dialog con il link alla Web App.
+ * L'utente clicca il link e si apre la pagina in una nuova tab del browser,
+ * dove il microfono funziona senza restrizioni di Permissions-Policy.
+ */
+function showLauncherDialog() {
+  const scriptId = ScriptApp.getScriptId();
+  // URL della Web App deployata
+  const webAppUrl = `https://script.google.com/macros/s/${scriptId}/exec`;
+
+  const html = HtmlService.createHtmlOutput(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: 'Google Sans', Arial, sans-serif; padding: 24px; text-align: center; background: #f8f9fa; }
+        h3 { color: #1a73e8; margin-bottom: 8px; }
+        p  { color: #5f6368; font-size: 13px; margin-bottom: 20px; }
+        a.btn {
+          display: inline-block;
+          background: #1a73e8; color: #fff;
+          padding: 12px 28px; border-radius: 8px;
+          text-decoration: none; font-weight: 700; font-size: 15px;
+        }
+        a.btn:hover { background: #1558b0; }
+        .note { margin-top: 16px; font-size: 11px; color: #9aa0a6; }
+      </style>
+    </head>
+    <body>
+      <h3>🏁 Cronometro Backyard</h3>
+      <p>Il cronometro si apre in una nuova scheda del browser<br>dove il microfono funziona correttamente.</p>
+      <a class="btn" href="${webAppUrl}" target="_blank" onclick="google.script.host.close()">
+        🎤 Apri cronometro
+      </a>
+      <div class="note">Assicurati che la Web App sia deployata come app pubblica.</div>
+    </body>
+    </html>
+  `)
+  .setWidth(320)
+  .setHeight(220);
+
+  SpreadsheetApp.getUi().showModalDialog(html, '�� Avvia cronometro');
 }
 
 // ============================================================
@@ -30,8 +73,7 @@ function showGaraSidebar() {
 // ============================================================
 
 /**
- * Restituisce le intestazioni delle colonne (riga 1) per capire
- * quante tappe ci sono e quali sono già configurate.
+ * Restituisce le intestazioni delle colonne (riga 1).
  * Col A = pettorale, Col B = nome, Col C+ = tappe
  */
 function getInfoGara() {

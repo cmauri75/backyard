@@ -3,8 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Feature-Policy" content="microphone *" />
-  <meta http-equiv="Permissions-Policy" content="microphone=*" />
   <title>Backyard voice lapper</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -241,6 +239,38 @@
       margin-bottom: 10px;
     }
 
+    /* ---- Banner permesso microfono ---- */
+    #bannerMic {
+      display: none;
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: #856404;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    #bannerMic.errore {
+      background: #fce8e6;
+      border-color: #f28b82;
+      color: #c5221f;
+    }
+    #bannerMic strong { display: block; margin-bottom: 4px; font-size: 13px; }
+    #btnRichiediMic {
+      margin-top: 10px;
+      width: 100%;
+      padding: 9px;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #btnRichiediMic:hover { background: #1558b0; }
+
     /* ---- Modale nuova tappa ---- */
     #overlay {
       display: none;
@@ -276,6 +306,13 @@
 
   <div id="avvisoBrowser">
     ⚠️ Il tuo browser non supporta il riconoscimento vocale. Usa Google Chrome.
+  </div>
+
+  <div id="bannerMic">
+    <strong>🎤 Permesso microfono richiesto</strong>
+    Clicca il pulsante qui sotto per abilitare il microfono.
+    Se Chrome mostra un popup, scegli <b>"Consenti"</b>.
+    <button id="btnRichiediMic" onclick="richiediPermessoMicrofono()">🔓 Abilita microfono</button>
   </div>
 
   <!-- ===== CRONOMETRO ===== -->
@@ -354,13 +391,17 @@
     let tappaCorrente = null;   // { indice: number, nome: string }
 
     // ============================================================
-    //  Inizializzazione — carica le info dal foglio
+    //  Inizializzazione — carica le info dal foglio + controlla permesso mic
     // ============================================================
     window.addEventListener('load', () => {
       google.script.run
         .withSuccessHandler(onInfoGaraRicevuta)
         .withFailureHandler(err => mostraFeedback('❌ Errore caricamento: ' + err.message, 'errore'))
         .getInfoGara();
+
+      // Controlla subito lo stato del permesso microfono
+      if (!checkBrowserSupport()) return;
+      verificaPermessoMicrofono();
     });
 
     function onInfoGaraRicevuta(info) {
@@ -461,17 +502,106 @@
     // ============================================================
     let micStream = null; // MediaStream tenuto attivo per mantenere il permesso
 
-    function initSpeechRecognition() {
+    /** Verifica che il browser supporti Speech Recognition. */
+    function checkBrowserSupport() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
         document.getElementById('avvisoBrowser').style.display = 'block';
         document.getElementById('btnMic').disabled = true;
         return false;
       }
+      return true;
+    }
+
+    /**
+     * Controlla lo stato attuale del permesso microfono tramite Permissions API.
+     * - granted  → tutto ok, abilita il pulsante
+     * - prompt   → mostra il banner con il bottone per richiederlo
+     * - denied   → mostra il banner di errore con istruzioni
+     */
+    function verificaPermessoMicrofono() {
+      if (!navigator.permissions) {
+        // Browser senza Permissions API (raro) — mostra subito il banner
+        mostraBannerMic(false);
+        return;
+      }
+      navigator.permissions.query({ name: 'microphone' }).then(result => {
+        if (result.state === 'granted') {
+          nascondiBannerMic();
+          // Acquisisce subito lo stream per mantenerlo caldo
+          navigator.mediaDevices.getUserMedia({ audio: true })
+            .then(stream => { micStream = stream; })
+            .catch(() => {});
+        } else if (result.state === 'prompt') {
+          mostraBannerMic(false); // giallo — chiede di premere il bottone
+        } else {
+          mostraBannerMic(true);  // rosso — già negato, guida al sblocco
+        }
+        // Reagisce a cambiamenti del permesso in tempo reale
+        result.onchange = () => verificaPermessoMicrofono();
+      }).catch(() => {
+        mostraBannerMic(false); // fallback — mostra il banner
+      });
+    }
+
+    function mostraBannerMic(negato) {
+      const banner = document.getElementById('bannerMic');
+      const btn    = document.getElementById('btnRichiediMic');
+      banner.style.display = 'block';
+      if (negato) {
+        banner.className = 'errore';
+        banner.querySelector('strong').textContent = '❌ Microfono bloccato';
+        banner.childNodes[1].textContent = ' Il permesso microfono è stato negato. ';
+        btn.textContent = '⚙️ Apri impostazioni sito';
+        btn.onclick = () => {
+          // Apre le impostazioni del sito direttamente (Chrome)
+          window.open('chrome://settings/content/microphone', '_blank');
+          // Fallback: istruzioni testuali
+          banner.innerHTML += '<br><br>Se il link non si apre:<br>1. Clicca il 🔒 lucchetto nella barra degli indirizzi<br>2. Cerca "Microfono" e seleziona "Consenti"<br>3. Ricarica la pagina';
+        };
+      } else {
+        banner.className = '';
+        banner.querySelector('strong').textContent = '🎤 Permesso microfono richiesto';
+        btn.textContent = '🔓 Abilita microfono';
+        btn.onclick = richiediPermessoMicrofono;
+      }
+    }
+
+    function nascondiBannerMic() {
+      document.getElementById('bannerMic').style.display = 'none';
+    }
+
+    /**
+     * Richiede esplicitamente il permesso microfono tramite getUserMedia.
+     * Questo fa apparire il popup nativo di Chrome "Consenti / Blocca".
+     * Chiamato solo dal click dell'utente (gesto diretto) per evitare il blocco.
+     */
+    function richiediPermessoMicrofono() {
+      const btn = document.getElementById('btnRichiediMic');
+      btn.disabled = true;
+      btn.textContent = '⏳ In attesa…';
+
+      navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(stream => {
+          micStream = stream; // mantieni lo stream attivo
+          nascondiBannerMic();
+          setStato('', '✅ Microfono abilitato');
+          // Se c'è già una tappa selezionata, abilita il pulsante
+          if (tappaCorrente) abilitaMicrofono(true);
+        })
+        .catch(err => {
+          btn.disabled = false;
+          mostraBannerMic(true); // passa al banner rosso
+        });
+    }
+
+    function initSpeechRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return false;
 
       recognition = new SR();
       recognition.lang = 'it-IT';
-      recognition.continuous = false;   // false evita not-allowed al riavvio
+      recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -479,7 +609,6 @@
 
       recognition.onend = () => {
         if (isAscoltando) {
-          // Riavvio automatico senza richiedere di nuovo il permesso
           try { recognition.start(); } catch(e) { /* ignora race condition */ }
         } else {
           setStato('', 'In attesa…');
@@ -494,7 +623,7 @@
           document.getElementById('iconaMic').textContent = '🎤';
           document.getElementById('testoMic').textContent = 'Avvia ascolto pettorale';
           setStato('errore', '🔴 Microfono bloccato');
-          mostraFeedback('❌ Permesso microfono negato. Ricarica il dialog e riprova.', 'errore');
+          mostraBannerMic(true);
           return;
         }
         setStato('errore', `❌ ${e.error}`);
@@ -507,12 +636,10 @@
           if (event.results[i].isFinal) finale += t + ' ';
           else interim += t;
         }
-
         const live = finale.trim() || interim;
         const trEl = document.getElementById('trascrizione');
         trEl.textContent = live || 'Dì il numero di pettorale…';
         trEl.className = live ? 'speaking' : '';
-
         if (finale.trim()) elaboraVoce(finale.trim());
       };
 
@@ -523,18 +650,11 @@
       document.getElementById('btnMic').disabled = !on;
     }
 
-    /**
-     * Richiede prima il permesso microfono via getUserMedia, poi avvia
-     * il riconoscimento vocale. Questo pattern funziona anche negli iframe
-     * di Google Apps Script (dialog modale).
-     */
     function toggleMicrofono() {
       if (isAscoltando) {
         // --- FERMA ---
         isAscoltando = false;
         if (recognition) recognition.abort();
-        // Rilascia lo stream microfono
-        if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
         document.getElementById('btnMic').classList.remove('listen');
         document.getElementById('iconaMic').textContent = '🎤';
         document.getElementById('testoMic').textContent = 'Avvia ascolto pettorale';
@@ -550,34 +670,31 @@
         return;
       }
 
-      setStato('', '⏳ Richiesta permesso microfono…');
-      document.getElementById('btnMic').disabled = true;
+      // Se non abbiamo ancora lo stream, chiedilo ora (gesto utente diretto)
+      const avviaAscolto = () => {
+        if (!recognition && !initSpeechRecognition()) return;
+        isAscoltando = true;
+        try { recognition.start(); } catch(e) {}
+        document.getElementById('btnMic').classList.add('listen');
+        document.getElementById('iconaMic').textContent = '⏹';
+        document.getElementById('testoMic').textContent = 'Ferma ascolto';
+      };
 
-      // Passo 1: richiedi il permesso microfono esplicitamente
-      navigator.mediaDevices.getUserMedia({ audio: true })
-        .then(stream => {
-          micStream = stream; // mantieni lo stream attivo
-          // Passo 2: inizializza e avvia il riconoscimento vocale
-          if (!recognition && !initSpeechRecognition()) {
-            document.getElementById('btnMic').disabled = false;
-            return;
-          }
-          isAscoltando = true;
-          try {
-            recognition.start();
-          } catch(e) {
-            // già in esecuzione — ignora
-          }
-          document.getElementById('btnMic').disabled = false;
-          document.getElementById('btnMic').classList.add('listen');
-          document.getElementById('iconaMic').textContent = '⏹';
-          document.getElementById('testoMic').textContent = 'Ferma ascolto';
-        })
-        .catch(err => {
-          document.getElementById('btnMic').disabled = false;
-          setStato('errore', '🔴 Microfono non disponibile');
-          mostraFeedback(`❌ Permesso microfono negato: ${err.message}`, 'errore');
-        });
+      if (micStream && micStream.active) {
+        avviaAscolto();
+      } else {
+        // Richiedi il permesso ora (siamo dentro un click → gesto utente diretto)
+        navigator.mediaDevices.getUserMedia({ audio: true })
+          .then(stream => {
+            micStream = stream;
+            nascondiBannerMic();
+            avviaAscolto();
+          })
+          .catch(err => {
+            mostraBannerMic(true);
+            setStato('errore', '🔴 Microfono non disponibile');
+          });
+      }
     }
 
     // ============================================================
@@ -736,5 +853,4 @@
   </script>
 </body>
 </html>
-
 
